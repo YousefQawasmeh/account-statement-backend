@@ -1,3 +1,4 @@
+import { createRecord } from '../controlers/record.js';
 import express from 'express';
 import { Record } from '../db/entity/Record.js';
 import db from '../db/index.js';
@@ -192,156 +193,23 @@ router.get('/card/:cardId', authenticate, anyRole, async (req, res) => {
 
 router.post('/', authenticate, editorOrAdmin, async (req, res) => {
   try {
-    if (!req.body.user) {
-      res.status(400).send("Missing user!");
-      return;
-    }
-    const user = await User.findOneBy({ id: req.body.user });
-    const recordType = await RecordType.findOneBy({ id: +req.body.type });
+    const result = await createRecord(req.body, req.files as any);
 
-    if (!user) {
-      res.status(404).send("User not found!")
-      return;
-    }
-    if (!recordType) {
-      res.status(404).send("RecordType not found!")
-      return;
-    }
-    if (isNaN(+req.body.amount)) {
-      res.status(400).send("Missing amount!");
-      return;
-    }
-    if (!req.body.date) {
-      res.status(400).send("Missing date!");
-      return;
-    }
-
-    for (let i = 0; i < req.body.checks?.length; i++) {
-      const check = req.body.checks[i]
-      if(!!check.id) continue;
-      if (!+check.amount) {
-        res.status(400).send("Missing check [" + (i + 1) + "] amount!");
-        return;
-      }
-      if (!check.currency) {
-        res.status(400).send("Missing check [" + (i + 1) + "] currency!");
-        return;
-      }
-      if (!+check.bankId) {
-        res.status(400).send("Missing check [" + (i + 1) + "] bankId!");
-        return;
-      }
-      if (!check.dueDate) {
-        res.status(400).send("Missing check [" + (i + 1) + "] dueDate!");
-        return;
-      }
-    }
-
-    const recordImages: Image[] = [];
-    const checksImages: Image[][] = [];
-    Array.isArray(req.files) && req.files?.forEach((file: any) => {
-      const image = new Image();
-      image.name = file?.filename;
-      image.path = file?.path;
-      image.updatedAt = new Date();
-      if (file.fieldname.startsWith('images[')) {
-        recordImages.push(image);
-      }
-      else if (file.fieldname.startsWith('checks[')) {
-        const ckeckNo = file.fieldname.match(/\[(\d+)\]/)?.[1];
-        if (checksImages[+ckeckNo]?.length > 0) {
-          checksImages[+ckeckNo].push(image);
-        }
-        else {
-          checksImages[+ckeckNo] = [image];
-        }
-      }
-    })
-
-    const checks: Check[] = [];
-    for (const checkDetails of (req.body?.checks || [])) {
-      if (checkDetails.id) {
-        const check = await Check.findOneBy({ id: checkDetails.id, available: true });
-        if (!check) {
-          return res.status(404).send("Check not found or not available!");
-        }
-        check.available = false;
-        await check.save();
-        checks.push(check);
-      }
-      else {
-        const bank = await Bank.findOneBy({ id: checkDetails.bankId });
-        if (!bank) {
-          return res.status(404).send("Bank not found!");
-        }
-
-        const check = new Check();
-        check.amount = checkDetails.amount;
-        check.checkNumber = checkDetails.checkNumber;
-        check.bank = bank;
-        check.available = checkDetails.available !== false;
-        check.dueDate = checkDetails.dueDate;
-        check.notes = checkDetails.notes;
-        checks.push(check);
-      }
-    }
-    const record = new Record();
-    record.amount = +req.body.amount;
-    record.date = req.body.date;
-    record.notes = req.body.notes;
-    record.type = recordType;
-    record.user = user;
-    // record.checks = checks;
-
-    db.dataSource.transaction(async (transactionManager) => {
-      const savedRecord = await transactionManager.save(record);
-
-      for (let index = 0; index < checks.length; index++) {
-        const check = checks[index];
-        if (check.available) {
-          check.fromRecord = savedRecord;
-        }
-        else {
-          check.available = false;
-          check.toRecord = savedRecord;
-        }
-        const savedCheck = await transactionManager.save(check);
-
-        for (const image of checksImages[index] || []) {
-          image.check = savedCheck;
-          await transactionManager.save(image);
-        }
-      }
-
-      for (const image of recordImages) {
-        image.record = savedRecord;
-        await transactionManager.save(image);
-      }
-
-    }).then(async () => {
-      sendWhatsAppMsg(user, record).catch(error => {
-        console.error("Send whatsapp msg failed:", error);
-      });
-      const responseRecord = {
-        ...record,
-        checks: checks.map((check, index) => ({
-          id: check.id,
-          amount: check.amount,
-          checkNumber: check.checkNumber,
-          bank: check.bank,
-          available: check.available,
-          images: checksImages[index]?.map(image => image.name)
-        }))
-      };
-      res.status(201).send(responseRecord);
-    }).catch(error => {
-      console.error("Save record transaction failed:", error);
-      res.status(500).send("Something went wrong: " + error);
+    sendWhatsAppMsg(result.user, result.record).catch(error => {
+      console.error("Send whatsapp msg failed:", error);
     });
 
-  } catch (error) {
-    console.error(error);
-    res.status(500).send("Something went wrong, " + error);
+    res.status(201).send(result.responseRecord);
+  } catch (error: any) {
+    console.error("Save record transaction failed:", error);
+    const message = error?.message || String(error);
+    if (message === "User not found!" || message === "RecordType not found!" || message === "Check not found or not available!" || message === "Bank not found!") {
+      res.status(404).send(message);
+    } else if (typeof message === 'string' && (message.startsWith("Missing ") || message.includes("Missing"))) {
+      res.status(400).send(message);
+    } else {
+      res.status(500).send("Something went wrong: " + message);
+    }
   }
 });
 

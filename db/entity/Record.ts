@@ -65,8 +65,11 @@ export class Record extends BaseEntity {
     @OneToMany(() => Image, image => image.record, { eager: true })
     images!: Image[];
 
+    skipHookUpdateTotal?: boolean;
+
     @BeforeInsert()
     async beforeInsert() {
+        if (this.skipHookUpdateTotal) return;
         try {
             await this.updateTotal();
         } catch (err) {
