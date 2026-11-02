@@ -17,6 +17,12 @@ export interface CreateRecordDTO {
     checks?: any[];
 }
 
+export interface UpdateRecordDTO {
+    amount?: number | string;
+    date?: Date | string;
+    notes?: string;
+}
+
 export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     const userId = data.userId || (typeof data.user === 'object' ? data.user.id : data.user);
     if (!userId) {
@@ -67,23 +73,23 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
             ? files
             : (files && typeof files === 'object' ? (Object.values(files) as any).flat() : []);
         filesList.forEach((file: any) => {
-                const image = new Image();
-                image.name = file?.filename;
-                image.path = file?.path;
-                image.updatedAt = new Date();
-                if (file.fieldname.startsWith('images[')) {
-                    recordImages.push(image);
-                } else if (file.fieldname.startsWith('checks[')) {
-                    const checkNo = file.fieldname.match(/\[(\d+)\]/)?.[1];
-                    if (checkNo !== undefined) {
-                        const index = Number(checkNo);
-                        if (!checksImages[index]) {
-                            checksImages[index] = [];
-                        }
-                        checksImages[index].push(image);
+            const image = new Image();
+            image.name = file?.filename;
+            image.path = file?.path;
+            image.updatedAt = new Date();
+            if (file.fieldname.startsWith('images[')) {
+                recordImages.push(image);
+            } else if (file.fieldname.startsWith('checks[')) {
+                const checkNo = file.fieldname.match(/\[(\d+)\]/)?.[1];
+                if (checkNo !== undefined) {
+                    const index = Number(checkNo);
+                    if (!checksImages[index]) {
+                        checksImages[index] = [];
                     }
+                    checksImages[index].push(image);
                 }
-            });
+            }
+        });
 
         const checksList = Array.isArray(data.checks) ? data.checks : (typeof data.checks === 'string' ? JSON.parse(data.checks) : []);
         const checks: Check[] = [];
@@ -139,7 +145,6 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
         newRecord.notes = data.notes || '';
         newRecord.type = recordType;
         newRecord.user = user;
-        newRecord.skipHookUpdateTotal = true;
 
         const savedRecord = await queryRunner.manager.save(Record, newRecord);
 
@@ -196,4 +201,150 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     }
 };
 
-export default { createRecord };
+export const updateRecord = async (id: string, data: UpdateRecordDTO) => {
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+        const record = await queryRunner.manager.findOne(Record, {
+            where: { id },
+            relations: ['user']
+        });
+
+        if (!record) {
+            throw new Error("Record not found!");
+        }
+
+        if (record.deletedAt !== null) {
+            throw new Error("It's not accepted to update a deleted record!");
+        }
+
+        const user = await queryRunner.manager.findOne(User, {
+            where: { id: record.user.id },
+            lock: { mode: "pessimistic_write" }
+        });
+
+        if (!user) {
+            throw new Error("User not found!");
+        }
+
+        if (data.amount !== undefined) {
+            const newAmount = Number(data.amount);
+            if (isNaN(newAmount)) {
+                throw new Error("Amount must be a number!");
+            }
+            const oldAmount = Number(record.amount);
+            const amountDiff = newAmount - oldAmount;
+            const newBalance = Number(user.balance ?? user.total ?? 0) + amountDiff;
+
+            user.balance = newBalance;
+            user.total = newBalance;
+            await queryRunner.manager.save(User, user);
+
+            record.amount = newAmount;
+        }
+
+        if (data.date !== undefined) {
+            record.date = new Date(data.date);
+        }
+
+        if (data.notes !== undefined) {
+            record.notes = data.notes;
+        }
+
+        record.updatedAt = new Date();
+        const updatedRecord = await queryRunner.manager.save(Record, record);
+
+        await queryRunner.commitTransaction();
+
+        return {
+            updatedRecord,
+            record: updatedRecord,
+            user
+        };
+    } catch (error) {
+        await queryRunner.rollbackTransaction();
+        throw error;
+    } finally {
+        await queryRunner.release();
+    }
+};
+
+export const deleteRecord = async (id: string, notes?: string) => {
+    if (!notes) {
+        throw new Error("Missing notes!");
+    }
+
+    const queryRunner = dataSource.createQueryRunner();
+    await queryRunner.connect();
+    await queryRunner.startTransaction();
+
+    try {
+        const record = await queryRunner.manager.findOne(Record, {
+            where: { id },
+            relations: ['user']
+        });
+
+        if (!record) {
+            throw new Error("Record not found!");
+        }
+
+        if (record.deletedAt !== null) {
+            throw new Error("Record already deleted!");
+        }
+
+        const user = await queryRunner.manager.findOne(User, {
+            where: { id: record.user.id },
+            lock: { mode: "pessimistic_write" }
+        });
+
+        if (!user) {
+            throw new Error("User not found!");
+        }
+
+        const recordChecksNotAvailable = await queryRunner.manager.find(Check, {
+            where: { available: false, fromRecord: { id: record.id } }
+        });
+        if (recordChecksNotAvailable.length > 0) {
+            throw new Error("It's not accepted to delete a record with checks already assigned to another record");
+        }
+
+        const newBalance = Number(user.balance ?? user.total ?? 0) - Number(record.amount);
+        user.balance = newBalance;
+        user.total = newBalance;
+        await queryRunner.manager.save(User, user);
+
+        await queryRunner.manager
+            .createQueryBuilder()
+            .update(Check)
+            .set({ toRecord: undefined })
+            .where("toRecordId = :recordId", { recordId: record.id })
+            .execute();
+
+        await queryRunner.manager
+            .createQueryBuilder()
+            .update(Check)
+            .set({ deletedAt: new Date(), available: false })
+            .where("fromRecordId = :recordId AND toRecordId IS NULL", { recordId: record.id })
+            .execute();
+
+        record.deletedAt = new Date();
+        record.notes = (record.notes ? record.notes + " ::: " : "") + notes;
+        await queryRunner.manager.save(Record, record);
+
+        await queryRunner.commitTransaction();
+
+        return {
+            record,
+            user
+        };
+    } catch (error) {
+        await queryRunner.rollbackTransaction();
+        throw error;
+    } finally {
+        await queryRunner.release();
+    }
+};
+
+export default { createRecord, updateRecord, deleteRecord };

@@ -7,8 +7,6 @@ import {
     ManyToOne,
     UpdateDateColumn,
     DeleteDateColumn,
-    BeforeInsert,
-    BeforeUpdate,
     JoinColumn,
     OneToMany
 } from "typeorm";
@@ -64,80 +62,4 @@ export class Record extends BaseEntity {
 
     @OneToMany(() => Image, image => image.record, { eager: true })
     images!: Image[];
-
-    skipHookUpdateTotal?: boolean;
-
-    @BeforeInsert()
-    async beforeInsert() {
-        if (this.skipHookUpdateTotal) return;
-        try {
-            await this.updateTotal();
-        } catch (err) {
-            throw (err);
-        }
-    }
-
-    @BeforeUpdate()
-    async beforeUpdate() {
-        try {
-            const originalRecord = await Record.findOne({ where: { id: this.id }, relations: ['user'] });
-            if (originalRecord) {
-                await this.updateTotal(originalRecord);
-            }
-        } catch (err) {
-            throw (err);
-        }
-    }
-
-    private async updateTotal(previousRecord?: Record) {
-        const saveNewUserTotal = async (user: User, total: number) => {
-            user.total = total;
-            user.balance = total;
-            await user.save();
-        }
-
-        const recordToUpdate: Record = previousRecord || this;
-        const user = await User.findOne({ where: { id: recordToUpdate.user.id } });
-        if (!user) {
-            throw ("user not found");
-        }
-
-        const currentTotal = Number(user.balance ?? user.total ?? 0);
-
-        if (!previousRecord) {
-            await saveNewUserTotal(user, currentTotal + Number(this.amount));
-            return;
-        }
-
-        if (previousRecord.deletedAt !== null) {
-            throw ("it's not accepted to update a deleted record");
-        }
-
-        if (this.deletedAt !== null) {
-            const recordChecksNotAvailable = await Check.find({ where: { available: false, fromRecord: { id: this.id } } });
-            if (recordChecksNotAvailable.length > 0) {
-                throw ("it's not accepted to delete a record with checks already assigned to another record");
-            }
-
-            this.deletedAt = new Date();
-            await saveNewUserTotal(user, currentTotal - Number(previousRecord.amount));
-            await Check.createQueryBuilder()
-                .update()
-                .set({ toRecord: undefined })
-                .where("toRecordId = :recordId", { recordId: this.id })
-                .execute();
-            await Check.createQueryBuilder()
-                .update()
-                .set({ deletedAt: new Date(), available: false })
-                .where("fromRecordId = :recordId AND toRecordId IS NULL", { recordId: this.id })
-                .execute();
-            return;
-        }
-
-        if (Number(previousRecord.amount) !== Number(this.amount)) {
-            this.updatedAt = new Date();
-            await saveNewUserTotal(user, currentTotal - Number(previousRecord.amount) + Number(this.amount));
-            return;
-        }
-    }
 }

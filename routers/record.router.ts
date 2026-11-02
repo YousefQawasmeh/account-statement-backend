@@ -1,4 +1,4 @@
-import { createRecord } from '../controlers/record.js';
+import { createRecord, updateRecord, deleteRecord } from '../controlers/record.js';
 import express from 'express';
 import { Record } from '../db/entity/Record.js';
 import db from '../db/index.js';
@@ -215,68 +215,39 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
 
 router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
   const id = req.params.id;
-  const record = await Record.findOneBy({ id });
-  if (record) {
-    if(req.body.amount !== undefined && isNaN(+req.body.amount)) res.status(400).send('Amount must be a number!');
-  
-    if (req.body.amount !== undefined) record.amount = +req.body.amount;
-    if (req.body.date !== undefined) record.date = new Date(req.body.date);
-    if (req.body.notes !== undefined) record.notes = req.body.notes;
-    const updatedRecord = await record.save();
-    res.status(200).send({ updatedRecord });
-  }
-  else {
-    res.status(404).send('Record not found!');
+  try {
+    const result = await updateRecord(id, req.body);
+    res.status(200).send({ updatedRecord: result.updatedRecord });
+  } catch (error: any) {
+    console.error("Update record transaction failed:", error);
+    const message = error?.message || String(error);
+    if (message === "Record not found!" || message === "User not found!") {
+      res.status(404).send(message);
+    } else if (message === "It's not accepted to update a deleted record!" || message === "Amount must be a number!") {
+      res.status(400).send(message);
+    } else {
+      res.status(500).send("Something went wrong: " + message);
+    }
   }
 });
-
 
 // delete Record will not delete it from the database it will just mark it as deleted
 router.delete('/:id', authenticate, adminOnly, async (req, res) => {
   try {
     const id = req.params.id;
-    const record = await Record.findOneBy({ id });
-    if (!record) {
-      res.status(404).send('Record not found!');
-      return;
-    }
-
-    if (record.deletedAt) {
-      res.status(404).send('Record already deleted!');
-      return;
-    }
-
-    if (!req.body.notes) {
-      res.status(400).send('Missing notes!');
-      return;
-    }
-
-    record.deletedAt = new Date();
-    // to do: need to delete the checks from the database not here
-    // record.checks.forEach(check => {
-    //   if(check.available){
-    //     check.deletedAt = new Date();
-    //   }
-    //   else{
-    //     check.available = true;
-    //     check.toRecord = null;
-    //   }
-    //   await check.save().catch(error => {
-    //     console.error(error);
-    //     res.status(500).send("Something went wrong, couldn't update check: " + error);
-    //   })
-    // });
-    record.notes += ` ::: ${req.body.notes}`;
-
-    await record.save();
-
+    await deleteRecord(id, req.body.notes);
     res.send('Record Deleted');
-
-  } catch (error) {
-    console.error(error);
-    res.status(500).send(error);
+  } catch (error: any) {
+    console.error("Delete record transaction failed:", error);
+    const message = error?.message || String(error);
+    if (message === "Record not found!" || message === "User not found!" || message === "Record already deleted!") {
+      res.status(404).send(message);
+    } else if (message === "Missing notes!" || message.includes("not accepted to delete")) {
+      res.status(400).send(message);
+    } else {
+      res.status(500).send("Something went wrong: " + message);
+    }
   }
 });
-
 
 export default router;
