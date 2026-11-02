@@ -1,4 +1,4 @@
-import { BaseEntity, Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn } from "typeorm";
+import { BaseEntity, Column, Entity, ManyToOne, OneToMany, PrimaryGeneratedColumn, AfterLoad } from "typeorm";
 import { Record } from "./Record.js";
 import { UserType } from "./UserType.js";
 import { Reminder } from "./Reminder.js";
@@ -39,9 +39,28 @@ export class User extends BaseEntity {
     @Column({ default: 0 })
     limit!: number;
 
-    @Column("float", { default: 0 })
-    total!: number;
+    @Column("decimal", {
+        precision: 12,
+        scale: 2,
+        default: 0,
+        transformer: {
+            to: (val: number) => val,
+            from: (val: string) => parseFloat(val || "0")
+        }
+    })
+    balance!: number;
 
+    get total(): number {
+        return this.balance;
+    }
+    set total(val: number) {
+        this.balance = val;
+    }
+
+    @AfterLoad()
+    syncTotal() {
+        this.total = this.balance;
+    }
 
     @Column({
         type: "enum",

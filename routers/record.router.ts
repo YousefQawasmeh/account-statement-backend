@@ -71,7 +71,7 @@ const sendWhatsAppMsg = async (user: User, { amount, notes, date }: { amount: nu
     if (!user.phone) sendWhatsAppMsg_API("972566252561", `لا يوجد رقم للمستخدم ${user.name} (${user.subName})`);
 
     if (user.type.id === 1) {
-      const newTotal = user.total + amount
+      const newTotal = Number(user.balance ?? user.total ?? 0) + Number(amount)
       const total = (newTotal >= 0 ? "عليكم: " : "لكم: ") + (newTotal >= 0 ? newTotal : newTotal * -1)
       const msgs = [
         `${displayName}تم قيد مبلغ ${amount} ${user.currency} عليكم ${notes} لحساب سوبرماركت أبو دعجان بتاريخ ${dateStr}. رصيدكم الحالي: ${total} ${user.currency}.`,

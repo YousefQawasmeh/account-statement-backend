@@ -42,7 +42,15 @@ export class Record extends BaseEntity {
     @DeleteDateColumn({ nullable: true, default: null })
     deletedAt!: Date;
 
-    @Column("float", { default: 0 })
+    @Column("decimal", {
+        precision: 12,
+        scale: 2,
+        default: 0,
+        transformer: {
+            to: (val: number) => val,
+            from: (val: string) => parseFloat(val || "0")
+        }
+    })
     amount!: number;
 
     @Column({ nullable: true, length: 256 })
@@ -81,6 +89,7 @@ export class Record extends BaseEntity {
     private async updateTotal(previousRecord?: Record) {
         const saveNewUserTotal = async (user: User, total: number) => {
             user.total = total;
+            user.balance = total;
             await user.save();
         }
 
@@ -90,8 +99,10 @@ export class Record extends BaseEntity {
             throw ("user not found");
         }
 
+        const currentTotal = Number(user.balance ?? user.total ?? 0);
+
         if (!previousRecord) {
-            await saveNewUserTotal(user, user.total + +this.amount);
+            await saveNewUserTotal(user, currentTotal + Number(this.amount));
             return;
         }
 
@@ -106,7 +117,7 @@ export class Record extends BaseEntity {
             }
 
             this.deletedAt = new Date();
-            await saveNewUserTotal(user, user.total - previousRecord.amount);
+            await saveNewUserTotal(user, currentTotal - Number(previousRecord.amount));
             await Check.createQueryBuilder()
                 .update()
                 .set({ toRecord: undefined })
@@ -120,9 +131,9 @@ export class Record extends BaseEntity {
             return;
         }
 
-        if (previousRecord.amount !== +this.amount) {
+        if (Number(previousRecord.amount) !== Number(this.amount)) {
             this.updatedAt = new Date();
-            await saveNewUserTotal(user, user.total - (previousRecord?.amount) + (+this.amount));
+            await saveNewUserTotal(user, currentTotal - Number(previousRecord.amount) + Number(this.amount));
             return;
         }
     }
