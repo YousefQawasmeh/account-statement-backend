@@ -1,6 +1,7 @@
 import dataSource from '../db/dataSource.js';
 import { Record } from '../db/entity/Record.js';
 import { User } from '../db/entity/User.js';
+import { UserType } from '../db/entity/UserType.js';
 import { RecordType } from '../db/entity/RecordType.js';
 import { Check } from '../db/entity/Check.js';
 import { Bank } from '../db/entity/Bank.js';
@@ -22,6 +23,31 @@ export interface UpdateRecordDTO {
     date?: Date | string;
     notes?: string;
 }
+
+const getUserWithLock = async (queryRunner: any, userId: string): Promise<User | null> => {
+    const { raw, entities } = await queryRunner.manager
+        .createQueryBuilder(User, "u")
+        .setLock("pessimistic_write")
+        .where("u.id = :userId", { userId })
+        .getRawAndEntities();
+
+    if (!entities || entities.length === 0) {
+        return null;
+    }
+
+    const user: User = entities[0];
+    const userTypeId = raw[0]?.u_typeId;
+    if (userTypeId) {
+        const userType = await queryRunner.manager.findOne(UserType, {
+            where: { id: userTypeId }
+        });
+        if (userType) {
+            user.type = userType;
+        }
+    }
+
+    return user;
+};
 
 export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     const userId = data.userId || (typeof data.user === 'object' ? data.user.id : data.user);
@@ -48,10 +74,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     await queryRunner.startTransaction();
 
     try {
-        const user = await queryRunner.manager.findOne(User, {
-            where: { id: userId },
-            lock: { mode: "pessimistic_write" }
-        });
+        const user = await getUserWithLock(queryRunner, userId);
 
         if (!user) {
             throw new Error("User not found!");
@@ -220,10 +243,7 @@ export const updateRecord = async (id: string, data: UpdateRecordDTO) => {
             throw new Error("It's not accepted to update a deleted record!");
         }
 
-        const user = await queryRunner.manager.findOne(User, {
-            where: { id: record.user.id },
-            lock: { mode: "pessimistic_write" }
-        });
+        const user = await getUserWithLock(queryRunner, record.user.id);
 
         if (!user) {
             throw new Error("User not found!");
@@ -294,10 +314,7 @@ export const deleteRecord = async (id: string, notes?: string) => {
             throw new Error("Record already deleted!");
         }
 
-        const user = await queryRunner.manager.findOne(User, {
-            where: { id: record.user.id },
-            lock: { mode: "pessimistic_write" }
-        });
+        const user = await getUserWithLock(queryRunner, record.user.id);
 
         if (!user) {
             throw new Error("User not found!");
@@ -347,4 +364,95 @@ export const deleteRecord = async (id: string, notes?: string) => {
     }
 };
 
-export default { createRecord, updateRecord, deleteRecord };
+export interface GetRecordsQuery {
+    page?: number | string;
+    limit?: number | string;
+    search?: string;
+    user?: any;
+    userId?: string;
+    cardId?: number | string;
+    type?: any;
+    typeId?: number | string;
+    date?: any;
+    from?: string;
+    to?: string;
+    [key: string]: any;
+}
+
+export const getRecords = async (query: GetRecordsQuery = {}) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.max(1, Number(query.limit) || 20);
+    const skip = (page - 1) * limit;
+    const search = query.search ? String(query.search).trim() : '';
+
+    const queryBuilder = dataSource
+        .getRepository(Record)
+        .createQueryBuilder("record")
+        .leftJoinAndSelect("record.user", "user")
+        .leftJoinAndSelect("record.type", "type")
+        .leftJoinAndSelect("record.checksFrom", "checksFrom")
+        .leftJoinAndSelect("record.checksTo", "checksTo")
+        .leftJoinAndSelect("record.images", "images");
+
+    if (search) {
+        queryBuilder.andWhere(
+            "(user.name ILIKE :search OR user.subName ILIKE :search OR record.notes ILIKE :search OR CAST(user.cardId AS TEXT) ILIKE :search OR CAST(record.id AS TEXT) ILIKE :search OR CAST(record.amount AS TEXT) ILIKE :search OR record.type.title ILIKE :search OR user.phone ILIKE :search OR user.phone2 ILIKE :search OR user.notes ILIKE :search OR user.type.title ILIKE :search)",
+            { search: `%${search}%` }
+        );
+    }
+
+    const userFilter = query.userId || (query.user && typeof query.user === 'object' ? query.user.id : query.user);
+    if (userFilter) {
+        queryBuilder.andWhere("user.id = :userFilter", { userFilter });
+    }
+
+    if (query.cardId) {
+        queryBuilder.andWhere("user.cardId = :cardIdFilter", { cardIdFilter: Number(query.cardId) });
+    }
+
+    const typeFilter = query.typeId || (query.type && typeof query.type === 'object' ? query.type.id : query.type);
+    if (typeFilter) {
+        queryBuilder.andWhere("record.type.id = :typeFilter", { typeFilter: Number(typeFilter) });
+    }
+
+    let dateFrom: any = (query.date && typeof query.date === 'object' ? query.date.from : undefined) || query.from;
+    let dateTo: any = (query.date && typeof query.date === 'object' ? query.date.to : undefined) || query.to;
+
+    if (dateFrom && dateTo) {
+        const fromDate = new Date(new Date(dateFrom).setHours(0, 0, 0, 0));
+        const toDate = new Date(new Date(dateTo).setHours(23, 59, 59, 999));
+        queryBuilder.andWhere("record.date BETWEEN :fromDate AND :toDate", { fromDate, toDate });
+    } else if (dateFrom) {
+        const fromDate = new Date(new Date(dateFrom).setHours(0, 0, 0, 0));
+        queryBuilder.andWhere("record.date >= :fromDate", { fromDate });
+    } else if (dateTo) {
+        const toDate = new Date(new Date(dateTo).setHours(23, 59, 59, 999));
+        queryBuilder.andWhere("record.date <= :toDate", { toDate });
+    }
+
+    queryBuilder
+        .orderBy("record.createdAt", "DESC")
+        .skip(skip)
+        .take(limit);
+
+    const [records, count] = await queryBuilder.getManyAndCount();
+
+    const formattedRecords = records.map(({ checksFrom, checksTo, images, ...record }) => ({
+        ...record,
+        checks: [...(checksFrom || []), ...(checksTo || [])].map((check: any) => ({
+            ...check,
+            images: check.images?.map((image: any) => image.name || image) || []
+        })),
+        images: images?.map((image: any) => image.name || image) || []
+    }));
+
+    return {
+        data: formattedRecords,
+        total: count,
+        page: Number(page),
+        totalPages: Math.ceil(count / limit)
+    };
+};
+
+export default { createRecord, updateRecord, deleteRecord, getRecords };
+
