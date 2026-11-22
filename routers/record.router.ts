@@ -1,4 +1,4 @@
-import { createRecord, updateRecord, deleteRecord } from '../controlers/record.js';
+import { createRecord, updateRecord, deleteRecord, getRecords } from '../controlers/record.js';
 import express from 'express';
 import { Record } from '../db/entity/Record.js';
 import db from '../db/index.js';
@@ -71,7 +71,7 @@ const sendWhatsAppMsg = async (user: User, { amount, notes, date }: { amount: nu
   try {
     if (!user.phone) sendWhatsAppMsg_API("972566252561", `لا يوجد رقم للمستخدم ${user.name} (${user.subName})`);
 
-    if (user.type.id === 1) {
+    if (user.type?.id === 1 || (user as any).typeId === 1) {
       const newTotal = Number(user.balance ?? user.total ?? 0) + Number(amount)
       const total = (newTotal >= 0 ? "عليكم: " : "لكم: ") + (newTotal >= 0 ? newTotal : newTotal * -1)
       const msgs = [
@@ -98,47 +98,13 @@ const sendWhatsAppMsg = async (user: User, { amount, notes, date }: { amount: nu
 }
 
 router.get('/', authenticate, anyRole, async (req, res) => {
-  const filters = await getFilters(req);
-  const records = await Record.find({ where: { ...filters }, order: { date: 'ASC', createdAt: 'ASC' }, relations: ['user', 'type'] });
-  res.send(records.map(({ checksFrom, checksTo, images, ...record }) => {
-    return {
-      ...record,
-      checks: [...(checksFrom || []), ...(checksTo || [])].map((check: any) => {
-        check.images = check.images.map((image: { name: string; }) => image.name);
-        return check
-      }),
-      images: images.map(image => image.name),
-    }
-  }));
-
-  //   const query = await dataSource
-  //     .getRepository(Record)
-  //     .createQueryBuilder("record")
-  //     .leftJoinAndSelect("record.user", "user")
-  //     .leftJoinAndSelect("record.type", "type")
-  //     .leftJoinAndSelect("record.checks", "checks")
-  //     .leftJoinAndSelect("checks.fromRecord", "fromRecord")
-  //     .leftJoinAndSelect("checks.toRecord", "toRecord")
-  //     .orderBy("record.date", "ASC")
-  //     .addOrderBy("record.createdAt", "ASC")
-
-  // const queryFilters: any = req.query
-  // for (const key of Object.keys((queryFilters) as any)) {
-  //   if (filtersKeys[key]) {
-  //     if (key === 'date' && queryFilters[key]?.from && queryFilters[key]?.to) {
-  //       const fromDate = new Date(new Date(queryFilters[key].from).setHours(0, 0, 0, 0));
-  //       const toDate = new Date(new Date(queryFilters[key].to).setHours(23, 59, 59, 999));
-  //       query.andWhere(`record.date >= :fromDate`, { fromDate });
-  //       query.andWhere(`record.date <= :toDate`, { toDate });
-  //     }
-  //     else{
-  //       query.andWhere(`${filtersKeys[key]}.${key} = :value`, { value: queryFilters[key] }); 
-  //     }
-  //   }
-
-  // }
-  //   const records = await query.getMany();
-
+  try {
+    const result = await getRecords(req.query);
+    res.send(result);
+  } catch (error: any) {
+    console.error("Get records failed:", error);
+    res.status(500).send("Something went wrong: " + (error?.message || error));
+  }
 });
 
 router.get('/all', authenticate, adminOnly, async (req, res) => {

@@ -373,6 +373,9 @@ export interface GetRecordsQuery {
     cardId?: number | string;
     type?: any;
     typeId?: number | string;
+    userType?: any;
+    userTypeId?: number | string;
+    currency?: string;
     date?: any;
     from?: string;
     to?: string;
@@ -381,14 +384,16 @@ export interface GetRecordsQuery {
 
 export const getRecords = async (query: GetRecordsQuery = {}) => {
     const page = Math.max(1, Number(query.page) || 1);
-    const limit = Math.max(1, Number(query.limit) || 20);
-    const skip = (page - 1) * limit;
+    const noPagination = Number(query.limit) === -1;
+    const limit = noPagination ? 0 : Math.max(1, Number(query.limit) || 20);
+    const skip = noPagination ? 0 : (page - 1) * limit;
     const search = query.search ? String(query.search).trim() : '';
 
     const queryBuilder = dataSource
         .getRepository(Record)
         .createQueryBuilder("record")
         .leftJoinAndSelect("record.user", "user")
+        .leftJoinAndSelect("user.type", "userType")
         .leftJoinAndSelect("record.type", "type")
         .leftJoinAndSelect("record.checksFrom", "checksFrom")
         .leftJoinAndSelect("record.checksTo", "checksTo")
@@ -396,7 +401,7 @@ export const getRecords = async (query: GetRecordsQuery = {}) => {
 
     if (search) {
         queryBuilder.andWhere(
-            "(user.name ILIKE :search OR user.subName ILIKE :search OR record.notes ILIKE :search OR CAST(user.cardId AS TEXT) ILIKE :search OR CAST(record.id AS TEXT) ILIKE :search OR CAST(record.amount AS TEXT) ILIKE :search OR record.type.title ILIKE :search OR user.phone ILIKE :search OR user.phone2 ILIKE :search OR user.notes ILIKE :search OR user.type.title ILIKE :search)",
+            "(user.name ILIKE :search OR user.subName ILIKE :search OR record.notes ILIKE :search OR CAST(user.cardId AS TEXT) ILIKE :search OR CAST(record.id AS TEXT) ILIKE :search OR CAST(record.amount AS TEXT) ILIKE :search OR type.title ILIKE :search OR user.phone ILIKE :search OR user.phone2 ILIKE :search OR user.notes ILIKE :search OR userType.title ILIKE :search)",
             { search: `%${search}%` }
         );
     }
@@ -415,6 +420,15 @@ export const getRecords = async (query: GetRecordsQuery = {}) => {
         queryBuilder.andWhere("record.type.id = :typeFilter", { typeFilter: Number(typeFilter) });
     }
 
+    const userTypeFilter = query.userTypeId || query.userType;
+    if (userTypeFilter) {
+        queryBuilder.andWhere("userType.id = :userTypeFilter", { userTypeFilter: Number(userTypeFilter) });
+    }
+
+    if (query.currency) {
+        queryBuilder.andWhere("user.currency = :currency", { currency: query.currency });
+    }
+
     let dateFrom: any = (query.date && typeof query.date === 'object' ? query.date.from : undefined) || query.from;
     let dateTo: any = (query.date && typeof query.date === 'object' ? query.date.to : undefined) || query.to;
 
@@ -431,9 +445,13 @@ export const getRecords = async (query: GetRecordsQuery = {}) => {
     }
 
     queryBuilder
-        .orderBy("record.createdAt", "DESC")
-        .skip(skip)
-        .take(limit);
+        .orderBy({ "record.date": "ASC", "record.createdAt": "ASC" });
+
+    if (!noPagination) {
+        queryBuilder
+            .skip(skip)
+            .take(limit);
+    }
 
     const [records, count] = await queryBuilder.getManyAndCount();
 
@@ -449,8 +467,8 @@ export const getRecords = async (query: GetRecordsQuery = {}) => {
     return {
         data: formattedRecords,
         total: count,
-        page: Number(page),
-        totalPages: Math.ceil(count / limit)
+        page: noPagination ? 1 : Number(page),
+        totalPages: noPagination ? 1 : Math.ceil(count / limit)
     };
 };
 
