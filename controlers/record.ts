@@ -385,7 +385,8 @@ export interface GetRecordsQuery {
 export const getRecords = async (query: GetRecordsQuery = {}) => {
     const page = Math.max(1, Number(query.page) || 1);
     const noPagination = Number(query.limit) === -1;
-    const limit = noPagination ? 0 : Math.max(1, Number(query.limit) || 20);
+    const MAX_LIMIT = 100;
+    const limit = noPagination ? 0 : Math.min(MAX_LIMIT, Math.max(1, Number(query.limit) || 20));
     const skip = noPagination ? 0 : (page - 1) * limit;
     const search = query.search ? String(query.search).trim() : '';
 
