@@ -17,7 +17,7 @@ const dataSource = new DataSource({
     logging: true,
     // logging: process.env.NODE_ENV === 'development',
     database: 'account-statement',
-    migrations: ['./**/migration/*.ts'],
+    migrations: [__dirname + '/migration/*.js'],
 });
 
 export default dataSource;
