@@ -62,4 +62,7 @@ export class Record extends BaseEntity {
 
     @OneToMany(() => Image, image => image.record, { eager: true })
     images!: Image[];
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

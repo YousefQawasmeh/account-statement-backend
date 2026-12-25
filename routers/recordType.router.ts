@@ -25,6 +25,7 @@ router.post('/', authenticate, adminOnly, async (req, res) => {
     const recordType = new RecordType();
     recordType.title = req.body.title;
     recordType.id = Number(req.body.id);
+    recordType.tenantId = (req as any).tenantId;
 
     db.dataSource.transaction(async (transactionManager) => {
       await transactionManager.save(recordType);

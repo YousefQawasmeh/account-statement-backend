@@ -17,4 +17,7 @@ export class Bank extends BaseEntity {
     @OneToMany(() => Check, (check: Check) => check.bank)
     checks!: Check[]
 
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

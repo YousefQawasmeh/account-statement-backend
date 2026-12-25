@@ -1,11 +1,12 @@
 import { User } from '../db/entity/User.js';
 
 
-export const getUsersWithMismatchedTotal = async () => {
+export const getUsersWithMismatchedTotal = async (tenantId = 1) => {
   const usersWithMismatchedTotal = await User.createQueryBuilder('user')
     .innerJoin('user.records', 'record')
     .select('user.id, user.cardId, user.name, user.subName, user.balance as "total", user.balance as "balance", SUM(record.amount) as totalRecordsAmount')
     .groupBy('user.id')
+    .where('user.tenantId = :tenantId', { tenantId })
     .having('SUM(record.amount) <> user.balance')
     .getRawMany();
 
@@ -13,7 +14,7 @@ export const getUsersWithMismatchedTotal = async () => {
 }
 
 
-export const getOverdueUsersByDays = async (days: number) => {
+export const getOverdueUsersByDays = async (days: number, tenantId = 1) => {
   // Find users with balance > 0 whose latest record date is older than X days
   const threshold = new Date();
   threshold.setHours(0, 0, 0, 0);
@@ -32,6 +33,7 @@ export const getOverdueUsersByDays = async (days: number) => {
     .addSelect('MAX(CASE WHEN record.amount < 0 THEN record.date END)', 'lastPaymentDate')
     .addSelect('MAX(CASE WHEN record.amount > 0 THEN record.date END)', 'lastPurchaseDate')
     .where('user.balance > 0')
+    .andWhere('user.tenantId = :tenantId', { tenantId })
     .andWhere('user.typeId = 1') // الزبائن فقط بدون التجار
     .groupBy('user.id')
     .having(`(

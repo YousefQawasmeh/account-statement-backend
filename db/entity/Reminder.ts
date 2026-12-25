@@ -18,4 +18,7 @@ export class Reminder extends BaseEntity {
     @ManyToOne(() => User, user => user.reminders, { eager: true })
     user!: User
 
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

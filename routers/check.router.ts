@@ -10,7 +10,7 @@ router.get('/', authenticate, anyRole, async (req, res) => {
   if (req.query.available === 'true') {
     filters['available'] = true
   }
-  const checks = await Check.find({ where: { ...filters }, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'] });
+  const checks = await Check.find({ where: { ...filters, tenantId: (req as any).tenantId }, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'] });
   const responseChecks = checks.map(check => {
     return { ...check, images: check.images.map(image => image.name) }
   })
@@ -20,7 +20,7 @@ router.get('/', authenticate, anyRole, async (req, res) => {
 router.get('/:id', authenticate, anyRole, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const check = await Check.findOne({ where: { id }, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'] });
+    const check = await Check.findOne({ where: { id, tenantId: (req as any).tenantId }, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'] });
     res.send(check);
   } catch (error) {
     res.status(404).send("Check not found!")
@@ -41,6 +41,7 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
     check.dueDate = req.body.dueDate;
     check.available = req.body.available !== false;
     check.currency = req.body.currency;
+    check.tenantId = (req as any).tenantId;
     const newCheck = await check.save();
     res.status(201).send(newCheck);
   } catch (error) {
@@ -51,7 +52,7 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
 router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
   try {
     const id = Number(req.params.id);
-    const check = await Check.findOne({ where: { id } });
+    const check = await Check.findOne({ where: { id, tenantId: (req as any).tenantId } });
     if (check) {
       if (req.body.amount !== undefined && isNaN(+req.body.amount)) return res.status(400).send("Amount must be a number");
       Object.assign(check, req.body);
@@ -66,13 +67,13 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
   }
 });
 
-router.get('/deleted', authenticate, adminOnly, async (_, res) => {
-  const checks = await Check.find({ withDeleted: true, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'], where: { deletedAt: Not(IsNull()) } });
+router.get('/deleted', authenticate, adminOnly, async (req, res) => {
+  const checks = await Check.find({ withDeleted: true, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'], where: { deletedAt: Not(IsNull()), tenantId: (req as any).tenantId } });
   res.send(checks);
 });
 
-router.get('/all', authenticate, adminOnly, async (_, res) => {
-  const checks = await Check.find({ withDeleted: true, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'] });
+router.get('/all', authenticate, adminOnly, async (req, res) => {
+  const checks = await Check.find({ withDeleted: true, relations: ['fromRecord', 'bank', 'fromRecord.user', 'toRecord', 'toRecord.user'], where: { tenantId: (req as any).tenantId } });
   res.send(checks);
 });
 

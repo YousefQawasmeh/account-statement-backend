@@ -6,13 +6,13 @@ import { authenticate, adminOnly, anyRole, editorOrAdmin } from "../middleware/a
 const router = express.Router();
 
 router.get('/', authenticate, anyRole, async (req, res) => {
-  const users = await getAllUsers();
+  const users = await getAllUsers((req as any).tenantId);
   res.send(users);
 });
 
 router.get('/newCardId/:cardType', authenticate, anyRole, async (req, res) => {
   try {
-    const newCardId = await getNewCardId(+req.params.cardType);
+    const newCardId = await getNewCardId(+req.params.cardType, (req as any).tenantId);
     res.send({ cardId: newCardId });
   }
   catch (error) {
@@ -21,15 +21,15 @@ router.get('/newCardId/:cardType', authenticate, anyRole, async (req, res) => {
   }
 });
 
-router.get('/usersWithMismatchedTotal', authenticate, anyRole, async (_, res) => {
-  const usersWithMismatchedTotal = await getUsersWithMismatchedTotal();
+router.get('/usersWithMismatchedTotal', authenticate, anyRole, async (req, res) => {
+  const usersWithMismatchedTotal = await getUsersWithMismatchedTotal((req as any).tenantId);
   res.send(usersWithMismatchedTotal);
 });
 
 router.get('/:id', authenticate, anyRole, async (req, res) => {
   try {
     const id = req.params.id;
-    const user = await getUser({ id });
+    const user = await getUser({ id }, (req as any).tenantId);
     res.send(user);
   } catch (error) {
     res.status(404).send("User not found!")
@@ -39,7 +39,7 @@ router.get('/:id', authenticate, anyRole, async (req, res) => {
 router.get('/card/:cardId', authenticate, anyRole,  async (req, res) => {
   try {
     const cardId = Number(req.params.cardId);
-    const user = await getUser({ cardId });
+    const user = await getUser({ cardId }, (req as any).tenantId);
     res.send(user);
   } catch (error) {
     res.status(404).send("User not found!")
@@ -52,7 +52,7 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
     if (!req.body.name) return res.status(400).send("Name is required");
     if (!req.body.currency) return res.status(400).send("Currency is required");
 
-    const newUser = await createUser(req.body);
+    const newUser = await createUser(req.body, (req as any).tenantId);
     res.status(201).send(newUser);
   }
   catch (error) {
@@ -68,7 +68,7 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
     const updatedUser = await updateUser({ id }, Object.keys(req.body)?.reduce((acc: any, key: string) => {
       if (keysCanNotBeUpdated.includes(key)) return acc
       return ({ ...acc, [key]: req.body[key] })
-    }, {}));
+    }, {}), (req as any).tenantId);
     if (updatedUser) {
       res.status(200).send(updatedUser);
     }
@@ -86,7 +86,7 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
 router.put('/:cardId', authenticate, editorOrAdmin, async (req, res) => {
   const cardId = Number(req.params.cardId);
   try {
-    const updatedUser = await updateUser({ cardId }, req.body);
+    const updatedUser = await updateUser({ cardId }, req.body, (req as any).tenantId);
     if (updatedUser) {
       res.status(200).send(updatedUser);
     }
@@ -105,7 +105,7 @@ router.put('/:cardId', authenticate, editorOrAdmin, async (req, res) => {
 router.delete('/:id', authenticate, adminOnly, async (req, res) => {
   try {
     const id = req.params.id;
-    const user = await User.findOneBy({ id });
+    const user = await User.findOneBy({ id, tenantId: (req as any).tenantId });
     if (user) {
       await user.remove();
       res.send('User Deleted');
@@ -121,7 +121,7 @@ router.delete('/:id', authenticate, adminOnly, async (req, res) => {
 router.delete('/:cardId', authenticate, adminOnly, async (req, res) => {
   try {
     const cardId = Number(req.params.cardId);
-    const user = await User.findOneBy({ cardId });
+    const user = await User.findOneBy({ cardId, tenantId: (req as any).tenantId });
     if (user) {
       await user.remove();
       res.send('User Deleted');

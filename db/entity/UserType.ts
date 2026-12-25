@@ -18,4 +18,7 @@ export class UserType extends BaseEntity {
     @Column({ length: 15, })
     title!: string;
 
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

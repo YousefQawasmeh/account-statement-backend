@@ -12,6 +12,7 @@ import imageRouter from './routers/image.router.js';
 import reminderRouter from './routers/reminder.router.js';
 import reportRouter from './routers/report.router.js';
 import employeeRouter from './routers/employee.router.js';
+import tenantRouter from './routers/tenant.router.js';
 import uploadFiles from './middleware/uploadFiles.js';
 import { authenticate, writeProtect } from './middleware/auth.js';
 import cors from 'cors';
@@ -41,6 +42,7 @@ app.use('/api/images', authenticate, writeProtect, imageRouter);
 
 app.use('/api/reminders', authenticate, writeProtect, reminderRouter);
 
+app.use('/api/tenants', tenantRouter);
 app.use('/api/reports', authenticate, writeProtect, reportRouter);
 
 app.listen(port, () => {

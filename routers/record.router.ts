@@ -99,7 +99,7 @@ const sendWhatsAppMsg = async (user: User, { amount, notes, date }: { amount: nu
 
 router.get('/', authenticate, anyRole, async (req, res) => {
   try {
-    const result = await getRecords(req.query);
+    const result = await getRecords(req.query, (req as any).tenantId);
     res.send(result);
   } catch (error: any) {
     console.error("Get records failed:", error);
@@ -109,20 +109,20 @@ router.get('/', authenticate, anyRole, async (req, res) => {
 
 router.get('/all', authenticate, adminOnly, async (req, res) => {
   const filters = await getFilters(req);
-  const records = await Record.find({ where: { ...filters, }, order: { date: 'ASC', createdAt: 'ASC' }, withDeleted: true, relations: ['user', 'type'] });
+  const records = await Record.find({ where: { ...filters, tenantId: (req as any).tenantId }, order: { date: 'ASC', createdAt: 'ASC' }, withDeleted: true, relations: ['user', 'type'] });
   res.send(records);
 });
 
 router.get('/deleted', authenticate, adminOnly, async (req, res) => {
   const filters = await getFilters(req);
-  const records = await Record.find({ withDeleted: true, relations: ['user', 'type'], where: { deletedAt: Not(IsNull()), ...filters } });
+  const records = await Record.find({ withDeleted: true, relations: ['user', 'type'], where: { deletedAt: Not(IsNull()), ...filters, tenantId: (req as any).tenantId } });
   res.send(records);
 });
 
 router.get('/:id', authenticate, anyRole, async (req, res) => {
   try {
     const id = req.params.id;
-    const record = await Record.findOne({ where: { id }, relations: ['users', 'type'] });
+    const record = await Record.findOne({ where: { id, tenantId: (req as any).tenantId }, relations: ['users', 'type'] });
     res.send(record);
   } catch (error) {
     res.status(404).send("Record not found!")
@@ -132,7 +132,7 @@ router.get('/:id', authenticate, anyRole, async (req, res) => {
 router.get('/user/:userId', authenticate, anyRole, async (req, res) => {
   try {
     const userId = req.params.userId;
-    const records = await Record.find({ where: { user: { id: userId } }, relations: ['user', 'type'] });
+    const records = await Record.find({ where: { tenantId: (req as any).tenantId, user: { id: userId } }, relations: ['user', 'type'] });
     res.send(records);
   } catch (error) {
     res.status(404).send("User not found!")
@@ -149,7 +149,7 @@ router.get('/card/:cardId', authenticate, anyRole, async (req, res) => {
     //   return;
     // }
     // const records = await Record.find({ where: { user: {cardId: user.cardId} }, relations: ['type'] });
-    const records = await Record.find({ where: { user: { cardId: cardId } }, relations: ['user', 'type'] });
+    const records = await Record.find({ where: { tenantId: (req as any).tenantId, user: { cardId: cardId } }, relations: ['user', 'type'] });
     // const records = await Record.find({ where: { user: user.id }, relations: [ 'users', 'type'] });
     res.send(records);
   } catch (error) {
@@ -159,7 +159,7 @@ router.get('/card/:cardId', authenticate, anyRole, async (req, res) => {
 
 router.post('/', authenticate, editorOrAdmin, async (req, res) => {
   try {
-    const result = await createRecord(req.body, req.files as any);
+    const result = await createRecord(req.body, req.files as any, (req as any).tenantId);
 
     sendWhatsAppMsg(result.user, result.record).catch(error => {
       console.error("Send whatsapp msg failed:", error);
@@ -182,7 +182,7 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
 router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
   const id = req.params.id;
   try {
-    const result = await updateRecord(id, req.body);
+    const result = await updateRecord(id, req.body, (req as any).tenantId);
     res.status(200).send({ updatedRecord: result.updatedRecord });
   } catch (error: any) {
     console.error("Update record transaction failed:", error);
@@ -201,7 +201,7 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
 router.delete('/:id', authenticate, adminOnly, async (req, res) => {
   try {
     const id = req.params.id;
-    await deleteRecord(id, req.body.notes);
+    await deleteRecord(id, req.body.notes, (req as any).tenantId);
     res.send('Record Deleted');
   } catch (error: any) {
     console.error("Delete record transaction failed:", error);

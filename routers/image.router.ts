@@ -15,7 +15,7 @@ const imageRouter = express.Router();
 imageRouter.get('/', authenticate, anyRole, async (req, res) => {
     const name = req.query.name as string;
     try {
-        const image = await Image.findOne({ where: { name } });
+        const image = await Image.findOne({ where: { name, tenantId: (req as any).tenantId } });
         if (image) {
             res.sendFile(path.resolve(image.path));
         }
@@ -30,7 +30,7 @@ imageRouter.get('/', authenticate, anyRole, async (req, res) => {
 
 imageRouter.delete('/:name', authenticate, editorOrAdmin, async (req, res) => {
     const name = req.params.name;
-    const image = await Image.findOne({ where: { name } });
+    const image = await Image.findOne({ where: { name, tenantId: (req as any).tenantId } });
     if (image) {
         await image.remove();
         res.send("Image deleted!");

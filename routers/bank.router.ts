@@ -4,7 +4,7 @@ import { authenticate, adminOnly, anyRole, editorOrAdmin } from "../middleware/a
 
 const router = express.Router();
 
-router.get('/', authenticate, anyRole, async (_, res) => {
+router.get('/', authenticate, anyRole, async (req, res) => {
   const banks = await Bank.find();
   res.send(banks);
 });
@@ -24,6 +24,7 @@ router.post('/', authenticate, adminOnly, async (req, res) => {
     const bank = new Bank();
     bank.id = req.body.id;
     bank.name = req.body.name;
+    bank.tenantId = (req as any).tenantId;
     await bank.save();
     res.send(bank);
   } catch (error) {
@@ -67,12 +68,12 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
 //   }
 // });
 
-// router.get('/deleted', authenticate, adminOnly, async (_, res) => {
+// router.get('/deleted', authenticate, adminOnly, async (req, res) => {
 //   const banks = await Bank.find({ withDeleted: true });
 //   res.send(banks);
 // });
 
-// router.get('/all', authenticate, adminOnly, async (_, res) => {
+// router.get('/all', authenticate, adminOnly, async (req, res) => {
 //   const banks = await Bank.find({ withDeleted: true });
 //   res.send(banks);
 // }); 

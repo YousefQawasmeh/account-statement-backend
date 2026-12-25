@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { Employee, EmployeeRole } from "../db/entity/Employee.js";
+import { Tenant } from "../db/entity/Tenant.js";
 import { AuthRequest } from "../middleware/auth.js";
 
 const SALT_ROUNDS = 10;
@@ -21,7 +22,7 @@ export const register = async (req: AuthRequest, res: Response): Promise<void> =
             return;
         }
 
-        const existing = await Employee.findOneBy({ username });
+        const existing = await Employee.findOneBy({ username, tenantId: req.tenantId ?? 1 });
         if (existing) {
             res.status(409).json({ message: "Username already exists" });
             return;
@@ -32,6 +33,7 @@ export const register = async (req: AuthRequest, res: Response): Promise<void> =
         employee.username = username;
         employee.password = hashed;
         employee.role = role || EmployeeRole.VIEWER;
+        employee.tenantId = req.tenantId ?? 1;
 
         await employee.save();
 
@@ -57,36 +59,36 @@ export const login = async (req: Request, res: Response): Promise<void> => {
             return;
         }
 
-        const employee = await Employee.findOneBy({ username });
+        const candidates = await Employee.findBy({ username });
+        let employee: Employee | undefined;
+        for (const candidate of candidates) {
+            if (await bcrypt.compare(password, candidate.password)) { employee = candidate; break; }
+        }
         if (!employee) {
             res.status(401).json({ message: "Invalid credentials" });
             return;
         }
-
         if (!employee.active) {
             res.status(403).json({ message: "Employee is disabled" });
             return;
         }
 
-        const isMatch = await bcrypt.compare(password, employee.password);
-        if (!isMatch) {
-            res.status(401).json({ message: "Invalid credentials" });
-            return;
-        }
-
         const secret = process.env.JWT_SECRET!;
         const token = jwt.sign(
-            { id: employee.id, username: employee.username, role: employee.role },
+            { id: employee.id, username: employee.username, role: employee.role, tenantId: employee.tenantId },
             secret,
             { expiresIn: "7d" }
         );
 
+        const tenant = await Tenant.findOneBy({ id: employee.tenantId });
         res.json({
             token,
             employee: {
                 id: employee.id,
                 username: employee.username,
                 role: employee.role,
+                tenantId: employee.tenantId,
+                tenantName: tenant?.name,
             },
         });
     } catch (error) {
@@ -116,7 +118,7 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
 
 export const getAllEmployees = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
-        const employees = await Employee.find({ select: ["id", "username", "role", "active", "createdAt"] });
+        const employees = await Employee.find({ where: { tenantId: req.tenantId ?? 1 }, select: ["id", "username", "role", "active", "createdAt"] });
         res.json(employees);
     } catch (error) {
         res.status(500).json({ message: "Something went wrong" });
@@ -126,7 +128,7 @@ export const getAllEmployees = async (req: AuthRequest, res: Response): Promise<
 export const updateEmployee = async (req: AuthRequest, res: Response): Promise<void> => {
     try {
         const { id } = req.params;
-        const employee = await Employee.findOneBy({ id });
+        const employee = await Employee.findOneBy({ id, tenantId: req.tenantId ?? 1 });
         if (!employee) {
             res.status(404).json({ message: "Employee not found" });
             return;
@@ -205,7 +207,7 @@ export const deleteEmployee = async (req: AuthRequest, res: Response): Promise<v
             return;
         }
 
-        const employee = await Employee.findOneBy({ id });
+        const employee = await Employee.findOneBy({ id, tenantId: req.tenantId ?? 1 });
         if (!employee) {
             res.status(404).json({ message: "Employee not found" });
             return;

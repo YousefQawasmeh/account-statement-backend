@@ -18,7 +18,7 @@ export class Employee extends BaseEntity {
     @PrimaryGeneratedColumn("uuid")
     id!: string;
 
-    @Column({ length: 50, nullable: false, unique: true })
+    @Column({ length: 50, nullable: false,  })
     username!: string;
 
     @Column({ nullable: false })
@@ -39,4 +39,7 @@ export class Employee extends BaseEntity {
 
     @UpdateDateColumn()
     updatedAt!: Date;
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

@@ -7,7 +7,9 @@ export interface AuthRequest extends Request {
         id: string;
         username: string;
         role: EmployeeRole;
+        tenantId: number;
     };
+    tenantId?: number;
 }
 
 export const authenticate = (req: AuthRequest, res: Response, next: NextFunction): void => {
@@ -20,8 +22,9 @@ export const authenticate = (req: AuthRequest, res: Response, next: NextFunction
     const token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : queryToken;
     try {
         const secret = process.env.JWT_SECRET!;
-        const decoded = jwt.verify(token, secret) as { id: string; username: string; role: EmployeeRole };
-        req.employee = decoded;
+        const decoded = jwt.verify(token, secret) as { id: string; username: string; role: EmployeeRole; tenantId?: number };
+        req.employee = { ...decoded, tenantId: decoded.tenantId ?? 1 };
+        req.tenantId = req.employee.tenantId;
         next();
     } catch {
         res.status(401).json({ message: "Invalid or expired token" });

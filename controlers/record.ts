@@ -24,11 +24,11 @@ export interface UpdateRecordDTO {
     notes?: string;
 }
 
-const getUserWithLock = async (queryRunner: any, userId: string): Promise<User | null> => {
+const getUserWithLock = async (queryRunner: any, userId: string, tenantId = 1): Promise<User | null> => {
     const { raw, entities } = await queryRunner.manager
         .createQueryBuilder(User, "u")
         .setLock("pessimistic_write")
-        .where("u.id = :userId", { userId })
+        .where("u.id = :userId AND u.tenantId = :tenantId", { userId, tenantId })
         .getRawAndEntities();
 
     if (!entities || entities.length === 0) {
@@ -49,7 +49,7 @@ const getUserWithLock = async (queryRunner: any, userId: string): Promise<User |
     return user;
 };
 
-export const createRecord = async (data: CreateRecordDTO, files?: any) => {
+export const createRecord = async (data: CreateRecordDTO, files?: any, tenantId = 1) => {
     const userId = data.userId || (typeof data.user === 'object' ? data.user.id : data.user);
     if (!userId) {
         throw new Error("Missing user!");
@@ -74,7 +74,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     await queryRunner.startTransaction();
 
     try {
-        const user = await getUserWithLock(queryRunner, userId);
+        const user = await getUserWithLock(queryRunner, userId, tenantId);
 
         if (!user) {
             throw new Error("User not found!");
@@ -100,6 +100,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
             image.name = file?.filename;
             image.path = file?.path;
             image.updatedAt = new Date();
+            image.tenantId = tenantId;
             if (file.fieldname.startsWith('images[')) {
                 recordImages.push(image);
             } else if (file.fieldname.startsWith('checks[')) {
@@ -121,7 +122,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
             const checkDetails = checksList[i];
             if (checkDetails.id) {
                 const existingCheck = await queryRunner.manager.findOne(Check, {
-                    where: { id: checkDetails.id, available: true }
+                    where: { id: checkDetails.id, available: true, tenantId }
                 });
                 if (!existingCheck) {
                     throw new Error("Check not found or not available!");
@@ -158,6 +159,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
                 check.dueDate = checkDetails.dueDate;
                 check.notes = checkDetails.notes;
                 check.currency = checkDetails.currency;
+                check.tenantId = tenantId;
                 checks.push(check);
             }
         }
@@ -168,6 +170,7 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
         newRecord.notes = data.notes || '';
         newRecord.type = recordType;
         newRecord.user = user;
+        newRecord.tenantId = tenantId;
 
         const savedRecord = await queryRunner.manager.save(Record, newRecord);
 
@@ -224,14 +227,14 @@ export const createRecord = async (data: CreateRecordDTO, files?: any) => {
     }
 };
 
-export const updateRecord = async (id: string, data: UpdateRecordDTO) => {
+export const updateRecord = async (id: string, data: UpdateRecordDTO, tenantId = 1) => {
     const queryRunner = dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction();
 
     try {
         const record = await queryRunner.manager.findOne(Record, {
-            where: { id },
+            where: { id, tenantId },
             relations: ['user']
         });
 
@@ -243,7 +246,7 @@ export const updateRecord = async (id: string, data: UpdateRecordDTO) => {
             throw new Error("It's not accepted to update a deleted record!");
         }
 
-        const user = await getUserWithLock(queryRunner, record.user.id);
+        const user = await getUserWithLock(queryRunner, record.user.id, tenantId);
 
         if (!user) {
             throw new Error("User not found!");
@@ -291,7 +294,7 @@ export const updateRecord = async (id: string, data: UpdateRecordDTO) => {
     }
 };
 
-export const deleteRecord = async (id: string, notes?: string) => {
+export const deleteRecord = async (id: string, notes?: string, tenantId = 1) => {
     if (!notes) {
         throw new Error("Missing notes!");
     }
@@ -302,7 +305,7 @@ export const deleteRecord = async (id: string, notes?: string) => {
 
     try {
         const record = await queryRunner.manager.findOne(Record, {
-            where: { id },
+            where: { id, tenantId },
             relations: ['user']
         });
 
@@ -314,7 +317,7 @@ export const deleteRecord = async (id: string, notes?: string) => {
             throw new Error("Record already deleted!");
         }
 
-        const user = await getUserWithLock(queryRunner, record.user.id);
+        const user = await getUserWithLock(queryRunner, record.user.id, tenantId);
 
         if (!user) {
             throw new Error("User not found!");
@@ -382,7 +385,7 @@ export interface GetRecordsQuery {
     [key: string]: any;
 }
 
-export const getRecords = async (query: GetRecordsQuery = {}) => {
+export const getRecords = async (query: GetRecordsQuery = {}, tenantId = 1) => {
     const page = Math.max(1, Number(query.page) || 1);
     const noPagination = Number(query.limit) === -1;
     const MAX_LIMIT = 100;
@@ -398,7 +401,8 @@ export const getRecords = async (query: GetRecordsQuery = {}) => {
         .leftJoinAndSelect("record.type", "type")
         .leftJoinAndSelect("record.checksFrom", "checksFrom")
         .leftJoinAndSelect("record.checksTo", "checksTo")
-        .leftJoinAndSelect("record.images", "images");
+        .leftJoinAndSelect("record.images", "images")
+        .where("record.tenantId = :tenantId", { tenantId });
 
     if (search) {
         queryBuilder.andWhere(

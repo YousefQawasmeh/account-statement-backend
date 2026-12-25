@@ -6,7 +6,7 @@ import { sendWhatsAppMsg_API } from '../services/whatsapp';
 
 export const getReminders = async (req: Request, res: Response) => {
     try {
-        const reminders = await Reminder.find();
+        const reminders = await Reminder.find({ where: { tenantId: (req as any).tenantId } });
         res.json(reminders);
     } catch (error) {
         console.error(error);
@@ -16,7 +16,7 @@ export const getReminders = async (req: Request, res: Response) => {
 
 export const getReminder = async (req: Request, res: Response) => {
     try {
-        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id) });
+        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id), tenantId: (req as any).tenantId });
         if (!reminder) {
             return res.status(404).send("Reminder not found");
         }
@@ -37,9 +37,10 @@ export const createReminder = async (req: Request, res: Response) => {
 
         newReminder.dueDate = new Date(req.body.dueDate);
         newReminder.note = req.body.note;
+        newReminder.tenantId = (req as any).tenantId;
 
         if (req.body.user) {
-            const user = await User.findOneBy({ id: req.body.user });
+            const user = await User.findOneBy({ id: req.body.user, tenantId: (req as any).tenantId });
             if (user) {
                 newReminder.user = user;
             }
@@ -54,7 +55,7 @@ export const createReminder = async (req: Request, res: Response) => {
 
 export const updateReminder = async (req: Request, res: Response) => {
     try {
-        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id) });
+        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id), tenantId: (req as any).tenantId });
         if (!reminder) {
             return res.status(404).send("Reminder not found");
         }
@@ -69,7 +70,7 @@ export const updateReminder = async (req: Request, res: Response) => {
 
 export const deleteReminder = async (req: Request, res: Response) => {
     try {
-        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id) });
+        const reminder = await Reminder.findOneBy({ id: parseInt(req.params.id), tenantId: (req as any).tenantId });
         if (!reminder) {
             return res.status(404).send("Reminder not found");
         }
@@ -123,7 +124,7 @@ export const sendRemindersToOverdueUsers = async (overdueUsers: any[]) => {
 
 export const sendRemindersToOverdueUsersByIds = async (req: Request, res: Response) => {
     const { usersIds } = req.body;
-    User.findBy({ id: In(usersIds) })
+    User.findBy({ id: In(usersIds), tenantId: (req as any).tenantId })
         .then(users => {
             sendRemindersToOverdueUsers(users);
             console.log(`Sending reminders to users: ${users.map(u => u.id).join(", ")}`);

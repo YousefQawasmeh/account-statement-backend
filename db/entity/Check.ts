@@ -67,4 +67,7 @@ export class Check extends BaseEntity {
 
     @DeleteDateColumn({ nullable: true, default: null })
     deletedAt!: Date;
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }

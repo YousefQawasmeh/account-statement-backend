@@ -9,7 +9,7 @@ export class User extends BaseEntity {
     @PrimaryGeneratedColumn('uuid')
     id!: string;
 
-    @Column({ nullable: false, unique: true })
+    @Column({ nullable: false })
     cardId!: number;
 
     @Column({ length: 70, nullable: false })
@@ -84,4 +84,7 @@ export class User extends BaseEntity {
     @OneToMany(() => Reminder, (reminder: Reminder) => reminder.user)
     reminders!: Reminder[]
 
+
+    @Column({ type: "int", default: 1 })
+    tenantId!: number;
 }
