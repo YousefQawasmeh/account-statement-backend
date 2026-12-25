@@ -3,6 +3,7 @@ import Axios from 'axios';
 const sendWhatsAppMsg_API = async (number: string, msg: string) => {
     const WHATSAPP_SESSION_ID = process.env.WHATSAPP_SESSION_ID;
     const WHATSAPP_URL = process.env.WHATSAPP_URL;
+    if (!WHATSAPP_SESSION_ID || !WHATSAPP_URL) return;
     const sendMsg_URL = `${WHATSAPP_URL}/client/sendMessage/${WHATSAPP_SESSION_ID}`
     const getNumberId_URL = `${WHATSAPP_URL}/client/getNumberId/${WHATSAPP_SESSION_ID}`
 
