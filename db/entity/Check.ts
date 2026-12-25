@@ -21,7 +21,15 @@ export class Check extends BaseEntity {
     @Column()
     checkNumber!: string;
 
-    @Column()
+    @Column("decimal", {
+        precision: 12,
+        scale: 2,
+        default: 0,
+        transformer: {
+            to: (val: number) => val,
+            from: (val: string) => parseFloat(val || "0")
+        }
+    })
     amount!: number;
 
     @ManyToOne(() => Record, record => record.checksFrom, { nullable: true })

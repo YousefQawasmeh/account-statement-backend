@@ -64,7 +64,7 @@ router.post('/', authenticate, editorOrAdmin, async (req, res) => {
 router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
   const id = req.params.id;
   try {
-    const keysCanNotBeUpdated = ["id", "cardId", "type", "total"];
+    const keysCanNotBeUpdated = ["id", "cardId", "type", "total", "balance"];
     const updatedUser = await updateUser({ id }, Object.keys(req.body)?.reduce((acc: any, key: string) => {
       if (keysCanNotBeUpdated.includes(key)) return acc
       return ({ ...acc, [key]: req.body[key] })

@@ -29,11 +29,12 @@ router.get('/:id', authenticate, anyRole, async (req, res) => {
 
 router.post('/', authenticate, editorOrAdmin, async (req, res) => {
   try {
-    if (!req.body.amount) return res.status(400).send("Amount is required");
+    if (req.body.amount === undefined || req.body.amount === null || req.body.amount === '') return res.status(400).send("Amount is required");
+    if (isNaN(+req.body.amount)) return res.status(400).send("Amount must be a number");
     if (!req.body.currency) return res.status(400).send("Currency is required");
 
     const check = new Check();
-    check.amount = req.body.amount;
+    check.amount = +req.body.amount;
     check.checkNumber = req.body.checkNumber;
     // check.record = req.body.record;
     check.bank = req.body.bank;
@@ -52,7 +53,9 @@ router.put('/:id', authenticate, editorOrAdmin, async (req, res) => {
     const id = Number(req.params.id);
     const check = await Check.findOne({ where: { id } });
     if (check) {
+      if (req.body.amount !== undefined && isNaN(+req.body.amount)) return res.status(400).send("Amount must be a number");
       Object.assign(check, req.body);
+      if (req.body.amount !== undefined) check.amount = +req.body.amount;
       await check.save();
       res.send(check);
     } else {
