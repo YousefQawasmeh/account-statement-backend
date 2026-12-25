@@ -81,6 +81,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         );
 
         const tenant = await Tenant.findOneBy({ id: employee.tenantId });
+        if (tenant && !tenant.active) { res.status(403).json({ message: "Tenant is disabled" }); return; }
         res.json({
             token,
             employee: {

@@ -45,4 +45,13 @@ router.post('/', authenticate, adminOnly, mainTenantAdmin, async (req, res) => {
     }
 });
 
+router.put('/:id', authenticate, adminOnly, mainTenantAdmin, async (req, res) => {
+    const tenant = await Tenant.findOneBy({ id: Number(req.params.id) });
+    if (!tenant) { res.status(404).json({ message: "Tenant not found" }); return; }
+    if (req.body.name) tenant.name = req.body.name;
+    if (typeof req.body.active === "boolean") tenant.active = req.body.active;
+    await tenant.save();
+    res.json(tenant);
+});
+
 export default router;
