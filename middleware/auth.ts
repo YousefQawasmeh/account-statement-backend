@@ -12,12 +12,12 @@ export interface AuthRequest extends Request {
 
 export const authenticate = (req: AuthRequest, res: Response, next: NextFunction): void => {
     const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    const queryToken = typeof req.query.token === "string" ? req.query.token : "";
+    if ((!authHeader || !authHeader.startsWith("Bearer ")) && !queryToken) {
         res.status(401).json({ message: "No token provided" });
         return;
     }
-
-    const token = authHeader.split(" ")[1];
+    const token = authHeader?.startsWith("Bearer ") ? authHeader.split(" ")[1] : queryToken;
     try {
         const secret = process.env.JWT_SECRET!;
         const decoded = jwt.verify(token, secret) as { id: string; username: string; role: EmployeeRole };
